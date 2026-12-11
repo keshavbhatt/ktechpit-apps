@@ -78,7 +78,9 @@ public:
     [[nodiscard]] QList<AppInfo> apps() const;
     /// Every app that runs here, installed ones too, in the site's order; the host app left out.
     [[nodiscard]] QList<AppInfo> allApps() const;
-    /// Up to `count` of apps(), drawn at random, trending apps more often; different on every call.
+    /// Up to `count` of apps(), taking turns: an app shown once waits until every other app has
+    /// had its turn, so the same few do not keep coming back. Within a round trending apps come
+    /// up sooner. The turns are remembered between runs.
     [[nodiscard]] QList<AppInfo> randomApps(int count) const;
 
     /// Off: every widget of the module hides. The host keeps the choice in its own settings.
@@ -102,6 +104,11 @@ public:
     // Pure helpers, public for the tests.
     [[nodiscard]] static QList<AppInfo> parse(const QByteArray& json, bool* ok = nullptr);
     [[nodiscard]] static QList<AppInfo> randomApps(QList<AppInfo> pool, int count, QRandomGenerator& random);
+    /// The next `count` of `pool`, taking turns. `shown` holds the apps that had their turn in
+    /// this round, and is brought up to date. When too few are left waiting, a new round starts
+    /// with the apps that were not just shown.
+    [[nodiscard]] static QList<AppInfo> takeTurns(const QList<AppInfo>& pool, int count, QStringList& shown,
+                                                  QRandomGenerator& random);
     /// How much more often an app comes up than one that is not trending: #1 counts 6, #5
     /// counts 2, every other app 1.
     [[nodiscard]] static int weight(const AppInfo& app);
@@ -128,6 +135,9 @@ private:
     bool m_refreshing = false;
     QNetworkAccessManager* m_network = nullptr;
     mutable QSet<QString> m_iconRequests;
+    /// The apps that had their turn in this round (see takeTurns), read once from the cache.
+    mutable QStringList m_shown;
+    mutable bool m_shownLoaded = false;
     ShowAll m_showAll;
 };
 

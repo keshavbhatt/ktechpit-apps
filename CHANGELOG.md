@@ -3,6 +3,13 @@
 Versions follow [Semantic Versioning](https://semver.org/): a new catalog field or widget option
 is a minor version, a change that needs the host app to change its code is a major version.
 
+## [1.2.0] - Unreleased
+
+- `AppCatalog::randomApps(count)` takes turns: an app shown once waits until every other app
+  has had its turn, so a strip never shows an app twice in a row and goes through every app,
+  trending ones first more often. The turns are kept in the cache folder between runs.
+  `AppCatalog::takeTurns` is the pure form, for tests.
+
 ## [1.1.1] - 2026-11-10
 
 - `AppCard`: a long name wraps instead of making its card wider than the one beside it, so

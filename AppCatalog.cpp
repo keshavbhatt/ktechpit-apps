@@ -234,7 +234,62 @@ QList<AppInfo> AppCatalog::allApps() const
 
 QList<AppInfo> AppCatalog::randomApps(int count) const
 {
-    return randomApps(apps(), count, *QRandomGenerator::global());
+    const QString record = cacheDir() + u"/shown.txt"_s;
+    if (!m_shownLoaded) {
+        m_shownLoaded = true;
+        QFile file(record);
+        if (file.open(QIODevice::ReadOnly)) {
+            m_shown = QString::fromUtf8(file.readAll()).split(u'\n', Qt::SkipEmptyParts);
+        }
+    }
+    const QList<AppInfo> picked = takeTurns(apps(), count, m_shown, *QRandomGenerator::global());
+    QDir().mkpath(cacheDir());
+    QSaveFile file(record);
+    if (file.open(QIODevice::WriteOnly)) {
+        file.write(m_shown.join(u'\n').toUtf8());
+        file.commit();
+    }
+    return picked;
+}
+
+QList<AppInfo> AppCatalog::takeTurns(const QList<AppInfo>& pool, int count, QStringList& shown,
+                                     QRandomGenerator& random)
+{
+    const auto without = [&pool](const QStringList& ids) {
+        QList<AppInfo> left;
+        for (const AppInfo& app : pool) {
+            if (!ids.contains(app.id)) {
+                left << app;
+            }
+        }
+        return left;
+    };
+    // Apps gone from the pool (installed since, or no longer listed) leave the round.
+    shown.removeIf([&pool](const QString& id) {
+        return std::none_of(pool.begin(), pool.end(), [&id](const AppInfo& app) { return app.id == id; });
+    });
+    QList<AppInfo> out = randomApps(without(shown), count, random);
+    QStringList picked;
+    for (const AppInfo& app : std::as_const(out)) {
+        picked << app.id;
+    }
+    if (out.size() >= count || out.size() == pool.size()) {
+        shown << picked;
+        return out;
+    }
+    // Every app has had its turn: a new round, which does not start with the apps shown last.
+    const QStringList last = shown.mid(std::max<qsizetype>(0, shown.size() - count)) + picked;
+    QList<AppInfo> rest = without(last);
+    if (rest.size() < count - out.size()) {
+        rest = without(picked);
+    }
+    const QList<AppInfo> more = randomApps(rest, count - static_cast<int>(out.size()), random);
+    // What is shown now counts in the new round too, so none of it comes straight back.
+    shown = picked;
+    for (const AppInfo& app : more) {
+        shown << app.id;
+    }
+    return out + more;
 }
 
 int AppCatalog::weight(const AppInfo& app)

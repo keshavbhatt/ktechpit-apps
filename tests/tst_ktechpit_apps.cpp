@@ -129,6 +129,67 @@ private Q_SLOTS:
         QVERIFY2(first > kDraws * 5 / 10 && first < kDraws * 7 / 10, qPrintable(QString::number(first)));
     }
 
+    void appsTakeTurns_data()
+    {
+        QTest::addColumn<int>("size");
+        QTest::addColumn<int>("count");
+        QTest::newRow("5 apps, 2 at a time") << 5 << 2;
+        QTest::newRow("6 apps, 2 at a time") << 6 << 2;
+        QTest::newRow("21 apps, 2 at a time") << 21 << 2;
+        QTest::newRow("7 apps, 3 at a time") << 7 << 3;
+    }
+
+    void appsTakeTurns()
+    {
+        QFETCH(int, size);
+        QFETCH(int, count);
+        QList<AppInfo> apps;
+        for (int i = 0; i < size; ++i) {
+            apps << app(u"app%1"_s.arg(i));
+        }
+        apps[2].trending = 1; // trending still waits for its turn
+        apps[3].trending = 2;
+        // A round takes size / count showings, rounded up. The order within a round is drawn
+        // afresh, so an app first in one round may be last in the next: two rounds at most.
+        const int window = 2 * ((size + count - 1) / count);
+        for (quint32 seed = 1; seed <= 100; ++seed) {
+            QRandomGenerator random(seed);
+            QStringList shown;
+            QList<QStringList> calls;
+            for (int i = 0; i < 60; ++i) {
+                calls << ids(AppCatalog::takeTurns(apps, count, shown, random));
+                QCOMPARE(calls.last().size(), count);
+                QCOMPARE(QSet<QString>(calls.last().begin(), calls.last().end()).size(), count);
+            }
+            for (qsizetype i = 1; i < calls.size(); ++i) {
+                for (const QString& id : calls.at(i)) {
+                    QVERIFY2(!calls.at(i - 1).contains(id), qPrintable(id + u" twice in a row"_s));
+                }
+            }
+            for (qsizetype i = 0; i + window <= calls.size(); ++i) {
+                QStringList seen;
+                for (int k = 0; k < window; ++k) {
+                    seen += calls.at(i + k);
+                }
+                QCOMPARE(QSet<QString>(seen.begin(), seen.end()).size(), size);
+            }
+        }
+    }
+
+    void turnsForgetAppsThatLeaveThePool()
+    {
+        QRandomGenerator random(7);
+        QStringList shown{u"wallpaper"_s, u"gone"_s};
+        const QStringList got = ids(AppCatalog::takeTurns(pool(), 2, shown, random));
+        QVERIFY(!got.contains(u"wallpaper"_s));
+        QVERIFY(!shown.contains(u"gone"_s));
+        QStringList none;
+        QVERIFY(AppCatalog::takeTurns({}, 2, none, random).isEmpty());
+        QStringList one;
+        QCOMPARE(AppCatalog::takeTurns(pool().mid(0, 1), 2, one, random).size(), 1);
+        QCOMPARE(AppCatalog::takeTurns(pool().mid(0, 1), 2, one, random).size(), 1);
+    }
+
     void randomAppsStopWhenThePoolRunsOut()
     {
         QRandomGenerator random(3);
