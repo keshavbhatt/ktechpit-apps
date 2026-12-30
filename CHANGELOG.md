@@ -3,7 +3,7 @@
 Versions follow [Semantic Versioning](https://semver.org/): a new catalog field or widget option
 is a minor version, a change that needs the host app to change its code is a major version.
 
-## [1.2.1] - Unreleased
+## [1.2.1] - 2026-12-30
 
 - Icons come with the list: when a catalog arrives, the module downloads the icon of every app
   that has none yet, or whose icon changed on the store, so a new app shows its own icon instead
